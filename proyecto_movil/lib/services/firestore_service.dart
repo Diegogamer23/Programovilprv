@@ -121,10 +121,19 @@ class FirestoreService {
         .set(data, SetOptions(merge: true));
   }
 
-  // Escucha en tiempo real todas las encuestas guardadas en la colección 'surveys'
+  
   Stream<QuerySnapshot> obtenerEncuestas() {
     return _db.collection('surveys').snapshots(includeMetadataChanges: true);
   }
+
+
+  Stream<QuerySnapshot> obtenerEncuestasDe(String encuestadorUid) {
+    return _db
+        .collection('surveys')
+        .where('encuestador_id', isEqualTo: encuestadorUid)
+        .snapshots(includeMetadataChanges: true);
+  }
+
 
   // Elimina una encuesta o borrador por su ID
   Future<void> eliminarEncuesta(String surveyId) async {
