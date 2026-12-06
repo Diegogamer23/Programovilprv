@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
@@ -10,6 +11,16 @@ const background = Color(0xFFFAF8F6);
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Habilita la caché offline de Firestore de forma explícita.
+  // En celular (Android/iOS) permite seguir capturando encuestas sin internet
+  // (incluso varios días); los cambios se encolan y se suben solos al reconectar.
+  // `cacheSizeBytes: unlimited` evita que la caché se llene con muchas encuestas.
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
+
   runApp(const MyApp());
 }
 

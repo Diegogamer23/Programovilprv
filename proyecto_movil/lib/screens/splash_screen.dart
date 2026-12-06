@@ -23,9 +23,30 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<UserModel?> _resolverSesion() async {
+    // Garantiza que el splash se muestre al menos 5 segundos, aunque la
+    // comprobación de sesión termine antes.
+    final tiempoMinimo = Future<void>.delayed(const Duration(seconds: 5));
+
     final usuarioAuth = await FirebaseAuth.instance.authStateChanges().first;
-    if (usuarioAuth == null) return null;
-    return FirestoreService().obtenerPerfilUsuarioActual();
+
+    UserModel? perfil;
+    if (usuarioAuth != null) {
+      // Si ya hay una sesión guardada en el dispositivo, el encuestador debe
+      // poder trabajar aunque no haya internet. Intentamos leer el perfil (de la
+      // red o de la caché de Firestore); si falla estando offline, entramos con
+      // un perfil mínimo derivado de la sesión, en lugar de bloquear el acceso.
+      try {
+        perfil = await FirestoreService().obtenerPerfilUsuarioActual();
+      } catch (_) {
+        perfil = UserModel.nuevoPerfil(
+          uid: usuarioAuth.uid,
+          email: usuarioAuth.email ?? '',
+        );
+      }
+    }
+
+    await tiempoMinimo; // respeta el mínimo de 5 segundos antes de continuar
+    return perfil;
   }
 
   void _reintentar() {
