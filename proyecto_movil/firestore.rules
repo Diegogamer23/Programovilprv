@@ -1,0 +1,78 @@
+rules_version = '2';
+
+// Reglas de seguridad del lado del servidor para Cloud Firestore.
+//
+// Se evalúan en los servidores de Firebase ANTES de permitir cualquier lectura
+// o escritura. No dependen de la app cliente: aunque alguien use las llaves
+// públicas del proyecto, Firebase rechaza los accesos que no cumplan estas
+// condiciones.
+//
+// Modelo de datos:
+//   - users/{uid}   : perfil de cada usuario (uid, email, rol, permisos).
+//   - surveys/{id}  : encuestas JFM y CONEVAL capturadas por los encuestadores.
+//
+// Modelo de acceso:
+//   - Un encuestador solo gestiona SUS propias encuestas (encuestador_id).
+//   - Un administrador (rol 'admin') puede ver y gestionar todas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Funciones auxiliares ----
+
+    function estaAutenticado() {
+      return request.auth != null;
+    }
+
+    function esPropietario(uid) {
+      return estaAutenticado() && request.auth.uid == uid;
+    }
+
+    // Lee el perfil del usuario actual y comprueba si su rol es 'admin'.
+    function esAdmin() {
+      return estaAutenticado()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rol == 'admin';
+    }
+
+    // La encuesta trae la estructura mínima válida.
+    function encuestaValida() {
+      return request.resource.data.keys().hasAll(['tipo_cuestionario', 'estado'])
+        && request.resource.data.tipo_cuestionario in ['FAMILIA_MISIONERA', 'CONEVAL']
+        && request.resource.data.estado in ['borrador', 'completado'];
+    }
+
+    // El usuario actual es el dueño de esta encuesta (su uid == encuestador_id).
+    function esDuenoEncuesta() {
+      return estaAutenticado()
+        && resource.data.encuestador_id == request.auth.uid;
+    }
+
+    // Al crear, la encuesta debe quedar a nombre del propio usuario.
+    function seCreaComoPropia() {
+      return estaAutenticado()
+        && request.resource.data.encuestador_id == request.auth.uid;
+    }
+
+    // ---- Colección users ----
+    // Cada quien lee/escribe su propio perfil; el admin puede leer cualquiera.
+    match /users/{uid} {
+      allow read: if esPropietario(uid) || esAdmin();
+      allow create, update: if esPropietario(uid);
+      allow delete: if false;
+    }
+
+    // ---- Colección surveys ----
+    // El encuestador solo gestiona SUS encuestas; el admin, todas.
+    match /surveys/{surveyId} {
+      allow read: if esDuenoEncuesta() || esAdmin();
+      allow create: if seCreaComoPropia() && encuestaValida();
+      allow update: if (esDuenoEncuesta() || esAdmin()) && encuestaValida();
+      allow delete: if esDuenoEncuesta() || esAdmin();
+    }
+
+    // ---- Bloqueo por defecto ----
+    // Cualquier otra ruta no contemplada arriba queda denegada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
